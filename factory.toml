@@ -17,7 +17,7 @@ max_parallel = 2
 [gates]
 lint_cmd = ""
 typecheck_cmd = ""
-test_cmd = ""
+test_cmd = "python3 -m unittest discover -s tests -v"
 rattle_guard = true
 
 [models.orchestrator]
