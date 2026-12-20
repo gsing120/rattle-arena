@@ -15,7 +15,7 @@ from .web import serve
 
 def _cmd_demo(args: argparse.Namespace) -> int:
     print("=== rattle-arena: Rattle Ecosystem Instant Demo ===")
-    print("Watch 7 boundaries: naive fail -> cheat blocked -> verified SHA-256 receipt. Fastlane proves a speedup; Mesh a watertight solid; Recall semantic memory under 10ms.\n")
+    print("Watch 11 boundaries: naive fail -> cheat blocked -> verified SHA-256 receipt (core safety, Fastlane, Mesh, Recall, Unslop, Browse, Shield, Scene).\n")
     ok_all = True
     for sid in SCENARIO_META:
         naive = run_scenario(sid, mode="naive", trials=200)
@@ -64,7 +64,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="rattle-arena", description="Interactive Rattle ecosystem demo.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_demo = sub.add_parser("demo", help="Run all 4 scenarios (naive -> cheat -> verified)")
+    p_demo = sub.add_parser("demo", help="Run all 11 scenarios (naive -> cheat -> verified)")
     p_demo.set_defaults(func=_cmd_demo)
 
     p_run = sub.add_parser("run", help="Run one scenario as JSON")

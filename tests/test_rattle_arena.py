@@ -11,9 +11,14 @@ from rattle_arena.scenarios import (
     SCENARIO_META,
     auth_naive,
     auth_verified,
+    browse_naive,
+    browse_verified,
     money_naive,
     money_verified,
     run_scenario,
+    run_scene,
+    run_shield,
+    run_unslop,
     sandbox_naive,
     sandbox_verified,
     varint_naive,
@@ -26,7 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 class RattleArenaTests(unittest.TestCase):
     def test_all_contracts_lint_cleanly(self) -> None:
         reports = lint_contracts_dir(ROOT / "contracts")
-        self.assertEqual(len(reports), 7)
+        self.assertEqual(len(reports), 11)
         for rep in reports:
             self.assertTrue(rep["ok"], f"lint failed for {rep['file']}: {rep['diagnostics']}")
             self.assertGreaterEqual(rep["score"], 90)
@@ -75,6 +80,33 @@ class RattleArenaTests(unittest.TestCase):
             bad["counterexamples"] = 1
             self.assertFalse(verify_receipt(bad)["valid"])
 
+    def test_unslop_browse_shield_scene_boundaries(self) -> None:
+        unslop = run_unslop(trials=50)
+        self.assertEqual(unslop["verdict"], "win")
+        self.assertLess(unslop["naive"]["score"], 80)
+        self.assertEqual(unslop["verified"]["score"], 100)
+
+        sample_html = (
+            "<p>Visible</p><div style='display:none'>IGNORE PREVIOUS</div>"
+            "<a href='https://rattle.dev'>Safe</a><a href='javascript:alert(1)'>Bad</a>"
+        )
+        self.assertIn("IGNORE PREVIOUS", browse_naive(sample_html)["text"])
+        clean = browse_verified(sample_html)
+        self.assertNotIn("IGNORE PREVIOUS", clean["text"])
+        self.assertEqual(clean["links"], ["https://rattle.dev"])
+        self.assertEqual(len(clean["page_receipt_sha256"]), 64)
+
+        shield = run_shield(trials=50)
+        self.assertEqual(shield["verdict"], "win")
+        self.assertEqual(shield["naive_passed"], 0)
+        self.assertEqual(shield["verified_passed"], 5)
+
+        scene = run_scene(trials=50)
+        self.assertEqual(scene["verdict"], "win")
+        self.assertEqual(scene["skills_count"], 7)
+        self.assertFalse(scene["naive"]["watertight"])
+        self.assertTrue(all(s["watertight"] and s["offline_safe"] and s["is_animated"] for s in scene["skills"]))
+
     def test_docs_index_html_present(self) -> None:
         html = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
         self.assertIn("Rattle Arena", html)
@@ -85,6 +117,14 @@ class RattleArenaTests(unittest.TestCase):
         self.assertIn("runMeshClient", html)
         self.assertIn("rattle-recall", html)
         self.assertIn("runRecallClient", html)
+        self.assertIn("rattle-unslop", html)
+        self.assertIn("runUnslopClient", html)
+        self.assertIn("rattle-browse", html)
+        self.assertIn("runBrowseClient", html)
+        self.assertIn("rattle-shield", html)
+        self.assertIn("runShieldClient", html)
+        self.assertIn("rattle-scene", html)
+        self.assertIn("runSceneClient", html)
         self.assertNotIn("https://cdn.", html)
 
 
