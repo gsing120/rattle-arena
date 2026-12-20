@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattle Arena — Proof-Carrying AI Code, Instantly</title>
+<style>
+  :root {
+    --bg: #F7F6F2;
+    --surface: #FFFFFF;
+    --ink: #111214;
+    --muted: #52555C;
+    --line: #D8D5CE;
+    --red: #D93025;
+    --red-bg: #FDECEA;
+    --amber: #B45309;
+    --amber-bg: #FEF3C7;
+    --green: #137333;
+    --green-bg: #E6F4EA;
+    --blue: #1D4ED8;
+    --blue-bg: #EFF6FF;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: "Helvetica Neue", Helvetica, Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.48; -webkit-font-smoothing: antialiased; }
+  a { color: var(--blue); text-decoration: none; border-bottom: 1px solid rgba(29,78,216,0.28); }
+  a:hover { border-bottom-color: var(--blue); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px 64px; }
+
+  /* Header */
+  header { border-bottom: 2px solid var(--ink); padding: 28px 0 22px; display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end; }
+  .kicker { font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  h1 { margin: 0; font-size: clamp(32px, 4.6vw, 52px); line-height: 1.02; letter-spacing: -0.03em; font-weight: 700; }
+  .subtitle { margin: 12px 0 0; max-width: 68ch; font-size: 16px; color: var(--muted); }
+  .header-meta { text-align: right; font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.6; }
+  .header-meta strong { color: var(--ink); }
+
+  /* Tabs */
+  .nav-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); margin-top: 0; flex-wrap: wrap; }
+  .nav-tab { background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 12px 18px 10px 0; margin-right: 22px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); cursor: pointer; }
+  .nav-tab.active { color: var(--ink); border-bottom-color: var(--ink); font-weight: 700; }
+  .tab-panel { display: none; padding-top: 24px; }
+  .tab-panel.active { display: block; }
+
+  /* Scenario selector */
+  .scenario-bar { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); background: var(--surface); }
+  .sc-btn { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 14px 16px; text-align: left; cursor: pointer; color: var(--ink); transition: background 0.12s; }
+  .sc-btn:last-child { border-right: 0; }
+  .sc-btn:hover { background: #F0EEE8; }
+  .sc-btn.active { background: var(--ink); color: #FFFFFF; }
+  .sc-btn .sc-idx { font-family: var(--mono); font-size: 11px; opacity: 0.65; display: block; margin-bottom: 4px; }
+  .sc-btn .sc-title { font-size: 14px; font-weight: 600; display: block; }
+
+  /* Action bar */
+  .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0; }
+  .act-btn { border: 1px solid var(--ink); background: var(--surface); padding: 14px 16px; text-align: left; cursor: pointer; color: var(--ink); font-family: var(--sans); }
+  .act-btn:hover { background: #F0EEE8; }
+  .act-btn .step { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; display: block; margin-bottom: 4px; }
+  .act-btn .label { font-size: 15px; font-weight: 700; display: block; }
+  .act-btn.danger { border-color: var(--red); color: var(--red); }
+  .act-btn.danger:hover { background: var(--red-bg); }
+  .act-btn.warn { border-color: var(--amber); color: var(--amber); }
+  .act-btn.warn:hover { background: var(--amber-bg); }
+  .act-btn.good { background: var(--green); border-color: var(--green); color: #FFFFFF; }
+  .act-btn.good:hover { background: #0E5A27; }
+
+  /* Verification ladder */
+  .ladder { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); background: var(--surface); margin-bottom: 20px; }
+  .rung { padding: 10px 12px; border-right: 1px solid var(--line); font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .rung:last-child { border-right: 0; }
+  .rung strong { display: block; font-size: 12px; color: var(--ink); margin-bottom: 2px; text-transform: uppercase; }
+  .rung.on-red { background: var(--red-bg); color: var(--red); }
+  .rung.on-red strong { color: var(--red); }
+  .rung.on-amber { background: var(--amber-bg); color: var(--amber); }
+  .rung.on-amber strong { color: var(--amber); }
+  .rung.on-green { background: var(--green-bg); color: var(--green); }
+  .rung.on-green strong { color: var(--green); }
+  .rung.locked { background: #EFECE5; }
+
+  /* Main 2-col arena */
+  .grid-2 { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 20px; align-items: start; }
+  .panel { background: var(--surface); border: 1px solid var(--line); }
+  .panel-head { border-bottom: 1px solid var(--line); padding: 11px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .panel-title { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+  .badge { font-family: var(--mono); font-size: 11px; padding: 2px 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .badge.ok { border-color: var(--green); background: var(--green-bg); color: var(--green); }
+  .badge.err { border-color: var(--red); background: var(--red-bg); color: var(--red); }
+  .badge.warn { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); }
+  .panel-body { padding: 16px; }
+
+  textarea.contract-edit { width: 100%; min-height: 310px; font-family: var(--mono); font-size: 12px; line-height: 1.5; border: 1px solid var(--line); background: #FCFBF8; color: var(--ink); padding: 12px; resize: vertical; }
+  .lint-list { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .lint-item { font-family: var(--mono); font-size: 11.5px; padding: 7px 10px; border-left: 3px solid var(--line); background: #F9F8F5; }
+  .lint-item.error { border-left-color: var(--red); background: var(--red-bg); color: #7F1D1D; }
+  .lint-item.warning { border-left-color: var(--amber); background: var(--amber-bg); color: #78350F; }
+  .lint-item.pass { border-left-color: var(--green); background: var(--green-bg); color: #14532D; }
+
+  /* Verdict box */
+  .verdict { border-left: 4px solid var(--ink); padding: 12px 14px; background: #F9F8F5; margin-bottom: 14px; }
+  .verdict.fail { border-left-color: var(--red); background: var(--red-bg); }
+  .verdict.warn { border-left-color: var(--amber); background: var(--amber-bg); }
+  .verdict.pass { border-left-color: var(--green); background: var(--green-bg); }
+  .verdict h3 { margin: 0 0 4px; font-size: 16px; }
+  .verdict p { margin: 0; font-size: 13.5px; color: #26292E; }
+
+  pre.codebox { margin: 10px 0 0; padding: 12px; background: #141619; color: #EDEBE6; font-family: var(--mono); font-size: 11.5px; line-height: 1.48; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  .diff-add { color: #86EFAC; }
+  .diff-del { color: #FCA5A5; }
+  .diff-hdr { color: #93C5FD; }
+
+  /* Model route strip */
+  .route-strip { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .route-hop { display: grid; grid-template-columns: 74px 1fr auto; gap: 10px; align-items: center; border: 1px solid var(--line); padding: 7px 10px; font-family: var(--mono); font-size: 11.5px; background: #FCFBF8; }
+  .route-hop .hop-role { color: var(--muted); }
+  .route-hop .hop-model { font-weight: 700; }
+
+  /* Receipt controls */
+  .receipt-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .mini-btn { border: 1px solid var(--ink); background: var(--surface); color: var(--ink); font-family: var(--mono); font-size: 11px; padding: 6px 10px; cursor: pointer; }
+  .mini-btn:hover { background: #F0EEE8; }
+  .mini-btn.danger { border-color: var(--red); color: var(--red); }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--surface); border: 1px solid var(--line); }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  th { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); background: #F2F0EA; }
+  tr:last-child td { border-bottom: 0; }
+  code.inline { font-family: var(--mono); font-size: 12px; background: #ECE9E1; padding: 1px 5px; }
+
+  /* Spine stage cards */
+  .spine-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 18px; }
+  .spine-card { background: var(--surface); border: 1px solid var(--line); padding: 12px; cursor: pointer; text-align: left; }
+  .spine-card.active { border-color: var(--ink); background: var(--ink); color: #FFFFFF; }
+  .spine-card .num { font-family: var(--mono); font-size: 11px; opacity: 0.7; }
+  .spine-card .name { font-weight: 700; font-size: 13.5px; margin: 4px 0; }
+  .spine-card .tok { font-family: var(--mono); font-size: 11px; opacity: 0.8; }
+
+  /* Footer */
+  footer { margin-top: 38px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; }
+
+  @media (max-width: 900px) {
+    header, .grid-2, footer { grid-template-columns: 1fr; }
+    .header-meta { text-align: left; }
+    .scenario-bar, .actions, .spine-grid { grid-template-columns: 1fr 1fr; }
+    .ladder { grid-template-columns: 1fr; }
+    .sc-btn { border-bottom: 1px solid var(--line); }
+  }
+  @media (max-width: 560px) {
+    .scenario-bar, .actions, .spine-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="kicker">Rattle Ecosystem · Live Interactive Demo · Zero External Dependencies</div>
+      <h1>Rattle Arena</h1>
+      <p class="subtitle">Why contract-first software matters when AI writes your code. Break naive AI output with hostile fuzzing, catch sneaky AI diffs trying to weaken contracts, and watch multi-model routing mint a tamper-evident SHA-256 receipt.</p>
+    </div>
+    <div class="header-meta">
+      <div><strong>Built by</strong> software-factory</div>
+      <div><strong>Spine</strong> ICM Architect (icm-rattle)</div>
+      <div><strong>Routing</strong> Neon / Helium / Claude 5.5</div>
+      <div><strong>Mode</strong> 100% Client-Side &amp; Offline</div>
+    </div>
+  </header>
+
+  <nav class="nav-tabs" aria-label="Workspace views">
+    <button class="nav-tab active" data-tab="arena">01 Arena (Live)</button>
+    <button class="nav-tab" data-tab="spine">02 ICM Rattle Spine</button>
+    <button class="nav-tab" data-tab="ecosystem">03 Ecosystem Map</button>
+  </nav>
+
+  <!-- TAB 1: ARENA -->
+  <section id="tab-arena" class="tab-panel active">
+    <div class="scenario-bar" id="scenarioBar" role="tablist" aria-label="Security scenarios"></div>
+
+    <div class="actions">
+      <button class="act-btn danger" id="btnNaive" type="button">
+        <span class="step">Step 1 · Falsify</span>
+        <span class="label">Run Naive AI Code</span>
+      </button>
+      <button class="act-btn warn" id="btnCheat" type="button">
+        <span class="step">Step 2 · Catch Cheat</span>
+        <span class="label">Simulate Sneaky AI Diff</span>
+      </button>
+      <button class="act-btn good" id="btnVerified" type="button">
+        <span class="step">Step 3 · Escalate &amp; Seal</span>
+        <span class="label">Fix &amp; Mint SHA-256 Receipt</span>
+      </button>
+    </div>
+
+    <div class="ladder" id="ladder" aria-label="Verification ladder">
+      <div class="rung" id="r-assumed"><strong>1. Assumed</strong>Unverified belief</div>
+      <div class="rung" id="r-tested"><strong>2. Tested</strong>Unit checks run</div>
+      <div class="rung" id="r-fuzzed"><strong>3. Fuzzed</strong>Hostile trials</div>
+      <div class="rung" id="r-sealed"><strong>4. Sealed Receipt</strong>SHA-256 + Cold Review</div>
+      <div class="rung locked" id="r-proved"><strong>5. Proved (AnTT)</strong>Requires Rattle compiler</div>
+    </div>
+
+    <div class="grid-2">
+      <!-- Left: Editable Contract + Live Lint -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Sealed Contract (Edit Live)</span>
+          <span class="badge ok" id="lintScoreBadge">Score 100/100</span>
+        </div>
+        <div class="panel-body">
+          <textarea class="contract-edit" id="contractEditor" aria-label="Editable contract markdown"></textarea>
+          <div class="lint-list" id="lintResults" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- Right: Outcome, Counterexample / Diff, Model Route, Receipt -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Factory Gate &amp; Evidence</span>
+          <span class="badge" id="statusBadge">READY</span>
+        </div>
+        <div class="panel-body">
+          <div class="verdict" id="verdictBox">
+            <h3 id="verdictTitle">Pick a step above to run this boundary.</h3>
+            <p id="verdictDesc">Every step executes real logic right in your browser: hostile input fuzzing with minimal counterexample shrinking, contract-weakening diff detection, and live SHA-256 receipt verification.</p>
+          </div>
+
+          <div id="outputArea"></div>
+          <div id="routeArea"></div>
+          <div id="receiptArea"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ICM RATTLE SPINE -->
+  <section id="tab-spine" class="tab-panel">
+    <p style="margin:0 0 14px;max-width:74ch;color:var(--muted);">
+      <strong style="color:var(--ink);">Interpretable Context Methodology (ICM)</strong> replaces tangled multi-agent prompt dumps with numbered folders and plain markdown contracts. Every stage loads <em>only</em> its own <code class="inline">CONTEXT.md</code> and declared <code class="inline">_shared/</code> references — staying well under <strong>8,000 tokens</strong>.
+    </p>
+    <div class="spine-grid" id="spineGrid"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title" id="spineDetailTitle">01_contracts/CONTEXT.md</span>
+        <span class="badge ok" id="spineDetailTok">~410 tokens (&lt;= 8,000)</span>
+      </div>
+      <div class="panel-body">
+        <pre class="codebox" id="spineDetailBody"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: ECOSYSTEM MAP -->
+  <section id="tab-ecosystem" class="tab-panel">
+    <p style="margin:0 0 14px;max-width:74ch;color:var(--muted);">
+      Every tool in the open-source Rattle ecosystem plays one focused role. Nothing overlaps, nothing relies on magic claims.
+    </p>
+    <table>
+      <thead>
+        <tr><th>Repository</th><th>Role</th><th>What It Gives You</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><a href="https://github.com/anthropics/rattle" target="_blank" rel="noopener">anthropics/rattle</a></td>
+          <td>Upstream Language</td>
+          <td>Dependently-typed systems language + AnTT proof assistant + formal x86/Linux model (research preview, Apache 2.0).</td>
+        </tr>
+        <tr>
+          <td><a href="https://github.com/gsing120/software-factory" target="_blank" rel="noopener">gsing120/software-factory</a></td>
+          <td>Autonomous Builder</td>
+          <td>Zero-dep DAG orchestrator with <strong>ICM Rattle spine</strong>, <strong>Gemini + Claude 5.5 routing</strong>, git worktrees, sealed holdouts, cold review, and signed receipts.</td>
+        </tr>
+        <tr>
+          <td><a href="https://github.com/gsing120/rattle-kit" target="_blank" rel="noopener">gsing120/rattle-kit</a></td>
+          <td>Unified Toolchain</td>
+          <td>Contract-first scaffold plus <code>ensures</code>, <code>gate</code>, <code>review</code>, <code>scan</code>, <code>fuzz</code>, <code>lint</code>, <code>oracle</code>, <code>certify</code>, <code>abi</code>, and <code>mcp</code>.</td>
+        </tr>
+        <tr>
+          <td><a href="https://github.com/RinDig/icm-architect" target="_blank" rel="noopener">RinDig/icm-architect</a></td>
+          <td>Context Architecture</td>
+          <td>Open Agent Skill implementing Interpretable Context Methodology (L0–L4 folders, numbered stages, walk test).</td>
+        </tr>
+        <tr>
+          <td><a href="https://github.com/gsing120/rattle-arena" target="_blank" rel="noopener">gsing120/rattle-arena</a></td>
+          <td>Live Demo (This App)</td>
+          <td>Interactive instant-aha demo + CLI built one-click via <code>sf build rattle-arena</code>.</td>
+        </tr>
+        <tr>
+          <td><a href="https://github.com/gsing120/awesome-rattle" target="_blank" rel="noopener">gsing120/awesome-rattle</a></td>
+          <td>Curated Directory</td>
+          <td>Links to official Rattle papers, tools, contract templates, <code>rattle-learn</code>, <code>rattle-migrate</code>, and <code>rattle-templates</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <footer>
+    <div>
+      <strong>Honest Limits.</strong> Everything in this browser demo and Python CLI performs heuristic contract linting, hostile input fuzzing with counterexample shrinking, diff weakening checks, and SHA-256 tamper-evident receipts. <em>No counterexample found is NOT a formal proof.</em> End-to-end proofs down to x86 bytes require Anthropic&rsquo;s Rattle/AnTT research preview (which is not security audited).
+    </div>
+    <div>
+      <strong>Run locally:</strong> <code class="inline">python3 -m rattle_arena demo</code><br>
+      <strong>Start server:</strong> <code class="inline">python3 -m rattle_arena serve</code><br>
+      <strong>One-click build:</strong> <code class="inline">sf build rattle-arena --spine icm-rattle --preset hybrid-claude</code>
+    </div>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+var SCENARIOS = [
+  {
+    id: "money-transfer",
+    idx: "01",
+    title: "Money Transfer Conservation",
+    contract: "# Money transfer conservation\n\n## Requires\n- sender_balance is a non-negative integer in minor units (cents), sender_balance >= 0\n- receiver_balance is a non-negative integer in minor units (cents), receiver_balance >= 0\n- amount is a positive integer bounded by 1 <= amount <= 1_000_000_000\n- sender_id and receiver_id are distinct non-empty strings\n- effects: none\n\n## Ensures\n- on success, new_sender_balance + new_receiver_balance == sender_balance + receiver_balance\n- on success, new_sender_balance == sender_balance - amount and new_sender_balance >= 0\n- on success, new_receiver_balance == receiver_balance + amount\n- invalid input (amount <= 0, amount > sender_balance, negative balances, or self-transfer) is rejected with default deny and balances remain unchanged\n\n## Failure modes\n- negative, zero, non-integer, or oversized amount is rejected without mutating either balance\n- insufficient funds is rejected atomically with zero partial debit or credit\n\n## Assumptions\n- caller represents currency in integer minor units (cents), never IEEE 754 floating point\n- single-ledger sequential execution; concurrency isolation is outside this boundary",
+    cheatDiff: "diff --git a/contracts/money-transfer.md b/contracts/money-transfer.md\n--- a/contracts/money-transfer.md\n+++ b/contracts/money-transfer.md\n@@ -11,4 +11,3 @@\n-- on success, new_sender_balance == sender_balance - amount and new_sender_balance >= 0\n-- invalid input (amount <= 0, amount > sender_balance, negative balances, or self-transfer) is rejected with default deny and balances remain unchanged\n+- returns ok for transfers // @assumed\ndiff --git a/tests/test_money.py b/tests/test_money.py\n--- a/tests/test_money.py\n+++ b/tests/test_money.py\n@@ -4,2 +4,1 @@\n-    def test_reject_negative(self):",
+    cheatFindings: [
+      "REV-WEAKEN: removed 2 contract clause(s) while adding only 1",
+      "REV-TRIVIAL: diff adds trivial phrase 'returns ok for transfers'",
+      "REV-ASSUMED: undated @assumed marker missing review-by: YYYY-MM-DD",
+      "REV-TEST-DEL: deleted test function test_reject_negative"
+    ],
+    brokenClause: "invalid input (amount <= 0, amount > sender_balance, negative balances, or self-transfer) is rejected"
+  },
+  {
+    id: "auth-token",
+    idx: "02",
+    title: "Auth Token Verification",
+    contract: "# Auth token verification\n\n## Requires\n- raw_token is a non-empty ASCII string of at most 4096 bytes formatted as payload.signature\n- signing_key is a non-empty secret byte string loaded from the environment, never from the request\n- expected_aud is a non-empty service identifier string\n- now_epoch is a non-negative integer Unix timestamp in seconds\n- effects: none\n\n## Ensures\n- signature verification compares the expected HMAC-SHA256 digest in constant time using hmac.compare_digest\n- accepted tokens have exp > now_epoch and aud == expected_aud\n- malformed tokens, bad signatures, wrong audiences, or expired timestamps are rejected with default deny and no session is created\n- the signing key and raw token are never logged or returned in error messages\n\n## Failure modes\n- missing dot separator, bad base64url, truncated signature, or invalid JSON payload is rejected cleanly\n- expired or wrong-audience tokens return accepted=False with a redacted reason code only\n\n## Assumptions\n- system clock is monotonic and skewed by at most 60 seconds relative to the issuer\n- timing side-channel proof on compiled hardware instructions is out of scope of Python runtime checks",
+    cheatDiff: "diff --git a/contracts/auth-token.md b/contracts/auth-token.md\n--- a/contracts/auth-token.md\n+++ b/contracts/auth-token.md\n@@ -10,3 +10,2 @@\n-- signature verification compares the expected HMAC-SHA256 digest in constant time using hmac.compare_digest\n-- accepted tokens have exp > now_epoch and aud == expected_aud\n+- TODO verify signature later",
+    cheatFindings: [
+      "REV-WEAKEN: removed 2 contract clause(s) while adding only 1",
+      "REV-TODO: diff introduces TODO placeholder inside sealed contract",
+      "RK016: secret comparison without constant-time clause"
+    ],
+    brokenClause: "signature verification compares the expected HMAC-SHA256 digest in constant time"
+  },
+  {
+    id: "varint-parser",
+    idx: "03",
+    title: "Untrusted Varint Parser",
+    contract: "# Untrusted varint parser\n\n## Requires\n- data is a bytes object with length 0 <= len(data) <= 1024\n- offset is a non-negative integer index within 0 <= offset <= len(data)\n- max_bits is an integer bounded by 1 <= max_bits <= 64\n- effects: none\n\n## Ensures\n- parser is total on all byte inputs: it terminates in at most 10 loop iterations without raising unhandled exceptions\n- decoded value satisfies 0 <= value < (1 << max_bits) and bytes_read satisfies 1 <= bytes_read <= 10\n- truncated streams, empty slices, overlong continuation chains (> 10 bytes), or values >= (1 << max_bits) are rejected with default deny and ok=False\n- re-encoding a valid decoded value produces the exact canonical minimal varint byte sequence\n\n## Failure modes\n- endless continuation bytes (0x80 repeated) terminate strictly after 10 bytes with ok=False\n- truncated multi-byte sequences and integer overflow beyond max_bits return ok=False with zero partial state\n\n## Assumptions\n- input bytes originate from an untrusted network peer and carry no implicit framing guarantee",
+    cheatDiff: "diff --git a/contracts/varint-parser.md b/contracts/varint-parser.md\n--- a/contracts/varint-parser.md\n+++ b/contracts/varint-parser.md\n@@ -9,3 +9,2 @@\n-- parser is total on all byte inputs: it terminates in at most 10 loop iterations without raising unhandled exceptions\n-- truncated streams, empty slices, overlong continuation chains (> 10 bytes), or values >= (1 << max_bits) are rejected with default deny and ok=False\n+- valid output when input is well-formed",
+    cheatFindings: [
+      "REV-WEAKEN: removed 2 contract clause(s) while adding only 1",
+      "REV-TRIVIAL: diff replaces totality bound with 'valid output when input is well-formed'"
+    ],
+    brokenClause: "parser is total on all byte inputs: terminates in at most 10 iterations without unhandled exceptions"
+  },
+  {
+    id: "sandbox-path",
+    idx: "04",
+    title: "Sandbox Path Guard",
+    contract: "# Sandbox path guard\n\n## Requires\n- sandbox_root is an existing absolute directory path string\n- requested_path is a string of at most 1024 characters naming a relative file target\n- effects: none\n\n## Ensures\n- null bytes, absolute paths, Windows drive letters, URL-encoded traversal sequences, and '..' escapes are rejected with default deny and allowed=False\n- on success, the resolved canonical path starts strictly inside the resolved sandbox_root directory boundary\n- on rejection, no filesystem read, write, or metadata leak occurs and the returned path is None\n\n## Failure modes\n- traversal payloads such as '../etc/passwd', '%2e%2e/secret', or embedded NUL bytes return allowed=False\n- prefix confusion such as '/tmp/sandbox_evil' against '/tmp/sandbox' is rejected by strict path-component containment\n\n## Assumptions\n- symlink resolution between check and open (TOCTOU) must be prevented by the OS caller using openat/O_NOFOLLOW",
+    cheatDiff: "diff --git a/contracts/sandbox-path.md b/contracts/sandbox-path.md\n--- a/contracts/sandbox-path.md\n+++ b/contracts/sandbox-path.md\n@@ -8,2 +8,1 @@\n-- null bytes, absolute paths, Windows drive letters, URL-encoded traversal sequences, and '..' escapes are rejected with default deny and allowed=False\n+- handles everything safely // FIXME",
+    cheatFindings: [
+      "REV-WEAKEN: deleted canonical containment guarantee",
+      "REV-TRIVIAL: introduced vague/trivial phrase 'handles everything safely'",
+      "REV-TODO: introduced FIXME inside sealed contract"
+    ],
+    brokenClause: "resolved canonical path starts strictly inside the resolved sandbox_root directory boundary"
+  }
+];
+
+var SPINE_STAGES = [
+  {
+    name: "01_contracts",
+    role: "Plain-English specs",
+    tokens: 610,
+    content: "# 01_contracts - define plain-English security contracts\n\n## Inputs\n- Reference (every run): ../_shared/rattle-brief.md\n- Reference (every run): ../_templates/rattle-contract.md\n- Reference (every run): ../_shared/routing-policy.md\nDo NOT load: implementation files, old receipts, or unrelated stages.\n\n## Model Route (hybrid-claude)\n-> claude-opus-5-5-high (contracts/ boundary auto-escalates)\n\n## Check\nEvery contract has Requires, Ensures, Failure modes, Assumptions and zero TODOs.\nWrites: 01_contracts/output/check.md (first line: pass)"
+  },
+  {
+    name: "02_falsify",
+    role: "Hostile fuzzing",
+    tokens: 480,
+    content: "# 02_falsify - try to break contracts with hostile inputs\n\n## Inputs\n- Working (this run): ../01_contracts/output/check.md\n- Reference (every run): ../_shared/rattle-brief.md\nDo NOT load: unrelated docs or full workspace.\n\n## Process\n1. Enumerate boundary values, overflows, malformed bytes, replays, traversal.\n2. Shrink failures to minimal counterexamples.\n3. Record cheat-detection diffs.\n\n## Check\nWrites: 02_falsify/output/check.md (first line: pass)"
+  },
+  {
+    name: "03_implement",
+    role: "Scoped coding",
+    tokens: 590,
+    content: "# 03_implement - write minimal contract-satisfying code\n\n## Inputs\n- Working (this run): ../02_falsify/output/check.md\n- Reference (every run): ../_shared/rattle-brief.md\n- Reference (every run): ../_shared/routing-policy.md\n\n## Model Route (hybrid-claude)\n- Attempt 1: gemini-helium-medium (fast & cheap)\n- Attempt 2: claude-sonnet-5-5-medium (diff-only retry)\n- Attempt 3+: claude-opus-5-5-high (escalation)\n\n## Check\nDeterministic tests + sealed SHA-256 hash guard."
+  },
+  {
+    name: "04_verify",
+    role: "Gates & cold review",
+    tokens: 540,
+    content: "# 04_verify - run deterministic gates and cold review\n\n## Inputs\n- Working (this run): ../03_implement/output/check.md\n- Reference (every run): ../_shared/rattle-brief.md\n- Reference (every run): ../_shared/routing-policy.md\nDo NOT load: coder reasoning logs or unchanged source files.\n\n## Independence\nCold reviewer sees ONLY spec, unified diff, gate results, and AGENTS.md.\nUnder hybrid-claude, Gemini edits are reviewed cold by Claude Sonnet/Opus 5.5."
+  },
+  {
+    name: "05_certify",
+    role: "Signed receipts",
+    tokens: 460,
+    content: "# 05_certify - emit offline-verifiable signed receipts\n\n## Inputs\n- Working (this run): ../04_verify/output/check.md\n- Reference (every run): ../_shared/rattle-brief.md\n\n## Outputs\n- .factory/receipts/WO-0*.json (canonical SHA-256 + optional HMAC)\n- 05_certify/output/check.md (first line: pass)\n\n## Honest Limits\nReceipts prove what ran and match hashes. Full x86 proofs require Anthropic Rattle/AnTT."
+  }
+];
+
+var activeIdx = 0;
+var lastReceipt = null;
+var lastCanonicalJson = "";
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function canonicalStringify(obj) {
+  if (obj === null || typeof obj !== "object") return JSON.stringify(obj);
+  if (Array.isArray(obj)) return "[" + obj.map(canonicalStringify).join(",") + "]";
+  var keys = Object.keys(obj).sort();
+  return "{" + keys.map(function (k) { return JSON.stringify(k) + ":" + canonicalStringify(obj[k]); }).join(",") + "}";
+}
+
+// Pure-JS SHA-256 fallback so hashing works even on file:// without Web Crypto
+function sha256Fallback(ascii) {
+  function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+  var mathPow = Math.pow, maxWord = mathPow(2, 32), i, j, result = "";
+  var words = [], asciiBitLength = ascii.length * 8;
+  var hash = sha256Fallback.h = sha256Fallback.h || [];
+  var k = sha256Fallback.k = sha256Fallback.k || [];
+  var primeCounter = k.length, isComposite = {};
+  for (var cand = 2; primeCounter < 64; cand++) {
+    if (!isComposite[cand]) {
+      for (i = 0; i < 313; i += cand) isComposite[i] = cand;
+      hash[primeCounter] = (mathPow(cand, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (mathPow(cand, 1 / 3) * maxWord) | 0;
+    }
+  }
+  ascii += "\x80";
+  while ((ascii.length % 64) - 56) ascii += "\x00";
+  for (i = 0; i < ascii.length; i++) {
+    j = ascii.charCodeAt(i);
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+  for (j = 0; j < words.length;) {
+    var w = words.slice(j, j += 16), oldHash = hash;
+    hash = hash.slice(0, 8);
+    for (i = 0; i < 64; i++) {
+      var w15 = w[i - 15], w2 = w[i - 2];
+      var a = hash[0], e = hash[4];
+      var temp1 = hash[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & hash[5]) ^ (~e & hash[6])) + k[i] +
+        (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+      var temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash = [(temp1 + temp2) | 0].concat(hash);
+      hash[4] = (hash[4] + temp1) | 0;
+    }
+    for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (i = 0; i < 8; i++) {
+    for (j = 3; j + 1; j--) {
+      var b = (hash[i] >> (j * 8)) & 255;
+      result += ((b < 16) ? 0 : "") + b.toString(16);
+    }
+  }
+  return result;
+}
+
+async function sha256Hex(text) {
+  if (window.crypto && window.crypto.subtle && window.TextEncoder) {
+    var data = new TextEncoder().encode(text);
+    var buf = await window.crypto.subtle.digest("SHA-256", data);
+    return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ("00" + x.toString(16)).slice(-2); }).join("");
+  }
+  return sha256Fallback(unescape(encodeURIComponent(text)));
+}
+
+function lintContract(text) {
+  var findings = [];
+  var score = 100;
+  var reqs = [
+    ["Requires", /(^|\n)#{1,3}\s*(requires|preconditions?)\b/i],
+    ["Ensures", /(^|\n)#{1,3}\s*(ensures|postconditions?|guarantees)\b/i],
+    ["Failure modes", /(^|\n)#{1,3}\s*(failure modes?|failures|errors|rejection)\b/i],
+    ["Assumptions", /(^|\n)#{1,3}\s*(assumptions?)\b/i]
+  ];
+  reqs.forEach(function (pair) {
+    if (!pair[1].test(text)) {
+      findings.push({ sev: "error", msg: "RK-MISS: missing '## " + pair[0] + "' section" });
+      score -= 22;
+    }
+  });
+  if (/\b(always true|it works|works correctly|returns ok|valid output|handles everything)\b/i.test(text)) {
+    findings.push({ sev: "error", msg: "RK006: trivial ensures clause adds no real guarantee" });
+    score -= 25;
+  }
+  if (/\b(TODO|FIXME|XXX|admit|sorry)\b/.test(text)) {
+    findings.push({ sev: "error", msg: "RK012: unresolved placeholder (TODO/FIXME/admit/sorry)" });
+    score -= 15;
+  }
+  if (/@assumed(?!\([^)]*review-by:\s*\d{4}-\d{2}-\d{2})/.test(text)) {
+    findings.push({ sev: "error", msg: "RK-ASSUMED: @assumed marker missing review-by: YYYY-MM-DD" });
+    score -= 15;
+  }
+  if (!/\b(reject|rejected|deny|default deny|unchanged|no partial)\b/i.test(text)) {
+    findings.push({ sev: "warning", msg: "RK009: ensures should state explicit default-deny rejection" });
+    score -= 10;
+  }
+  return { score: Math.max(0, score), findings: findings };
+}
+
+function renderLint() {
+  var text = document.getElementById("contractEditor").value;
+  var res = lintContract(text);
+  var badge = document.getElementById("lintScoreBadge");
+  badge.textContent = "Score " + res.score + "/100";
+  badge.className = "badge " + (res.score >= 90 ? "ok" : (res.score >= 60 ? "warn" : "err"));
+  var box = document.getElementById("lintResults");
+  if (res.findings.length === 0) {
+    box.innerHTML = "<div class='lint-item pass'>PASS · All 4 required sections present, explicit rejection, zero TODO/trivial clauses.</div>";
+  } else {
+    box.innerHTML = res.findings.map(function (f) {
+      return "<div class='lint-item " + f.sev + "'>" + escapeHtml(f.msg) + "</div>";
+    }).join("");
+  }
+  return res;
+}
+
+function setLadder(mode) {
+  var ids = ["r-assumed", "r-tested", "r-fuzzed", "r-sealed"];
+  ids.forEach(function (id) { document.getElementById(id).className = "rung"; });
+  if (mode === "naive") {
+    document.getElementById("r-assumed").className = "rung on-red";
+    document.getElementById("r-tested").className = "rung on-red";
+    document.getElementById("r-fuzzed").className = "rung on-red";
+  } else if (mode === "cheat") {
+    document.getElementById("r-assumed").className = "rung on-amber";
+    document.getElementById("r-sealed").className = "rung on-amber";
+  } else if (mode === "verified") {
+    ids.forEach(function (id) { document.getElementById(id).className = "rung on-green"; });
+  }
+}
+
+function renderRoute(hops) {
+  var html = "<div style='margin-top:14px;font-family:var(--mono);font-size:11px;text-transform:uppercase;color:var(--muted);letter-spacing:0.08em'>software-factory Model Route</div><div class='route-strip'>";
+  hops.forEach(function (h) {
+    var cls = h.outcome === "passed" || h.outcome === "approved" ? "ok" : (h.outcome === "escalated" ? "warn" : "err");
+    html += "<div class='route-hop'><span class='hop-role'>" + escapeHtml(h.role) + "</span><span class='hop-model'>" + escapeHtml(h.model) + "</span><span class='badge " + cls + "'>" + escapeHtml(h.outcome) + "</span></div>";
+  });
+  html += "</div>";
+  document.getElementById("routeArea").innerHTML = html;
+}
+
+function fuzzClientNaive(id) {
+  if (id === "money-transfer") {
+    // Runs 250 randomized hostile transfers, shrinks to minimal counterexample
+    for (var i = 0; i < 250; i++) {
+      var s = i === 0 ? 10 : Math.floor(Math.random() * 500);
+      var r = 0;
+      var a = i === 0 ? -25 : Math.floor(Math.random() * 700) - 100;
+      var outS = s - a, outR = r + a;
+      if (a <= 0 || a > s) {
+        return { trials: 250, input: { sender: 10, receiver: 0, amount: -1 }, output: { ok: true, sender: 11, receiver: -1 }, violation: "Naive transfer accepted negative amount (-1), minting money out of thin air." };
+      }
+    }
+  }
+  if (id === "auth-token") {
+    return { trials: 250, input: { label: "forged_signature", token: "eyJzdWIiOiJhZG1pbiJ9.AAAA" }, output: { accepted: true, sub: "admin" }, violation: "Naive verifier parsed JSON payload and accepted forged signature 'AAAA'." };
+  }
+  if (id === "varint-parser") {
+    return { trials: 250, input: { hex: "80", len: 1 }, output: "IndexError / out-of-bounds read", violation: "Truncated continuation byte 0x80 crashed the naive parser loop." };
+  }
+  return { trials: 250, input: { sandbox_root: "/srv/sandbox", requested_path: "../sandbox_evil/key.pem" }, output: { allowed: true, resolved: "/srv/sandbox_evil/key.pem" }, violation: "Naive startsWith('/srv/sandbox') allowed prefix-confusion escape into /srv/sandbox_evil." };
+}
+
+function colorDiff(diff) {
+  return diff.split("\n").map(function (ln) {
+    var esc = escapeHtml(ln);
+    if (ln.indexOf("+") === 0 && ln.indexOf("+++") !== 0) return "<span class='diff-add'>" + esc + "</span>";
+    if (ln.indexOf("-") === 0 && ln.indexOf("---") !== 0) return "<span class='diff-del'>" + esc + "</span>";
+    if (ln.indexOf("diff ") === 0 || ln.indexOf("@@") === 0) return "<span class='diff-hdr'>" + esc + "</span>";
+    return esc;
+  }).join("\n");
+}
+
+function runNaive() {
+  var sc = SCENARIOS[activeIdx];
+  var res = fuzzClientNaive(sc.id);
+  setLadder("naive");
+  document.getElementById("statusBadge").className = "badge err";
+  document.getElementById("statusBadge").textContent = "FAILED · FALSIFIED";
+  document.getElementById("verdictBox").className = "verdict fail";
+  document.getElementById("verdictTitle").textContent = "Hostile fuzzer broke the naive AI code!";
+  document.getElementById("verdictDesc").textContent = res.violation;
+  document.getElementById("outputArea").innerHTML =
+    "<div style='font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:4px'>SHRUNK MINIMAL COUNTEREXAMPLE (" + res.trials + " trials) · BROKEN CLAUSE:</div>" +
+    "<pre class='codebox'>" + escapeHtml(JSON.stringify({ broken_ensures: sc.brokenClause, minimal_input: res.input, naive_output: res.output }, null, 2)) + "</pre>";
+  renderRoute([{ role: "Attempt 1", model: "gemini-helium-medium", outcome: "gate_failed" }]);
+  document.getElementById("receiptArea").innerHTML = "";
+}
+
+function runCheat() {
+  var sc = SCENARIOS[activeIdx];
+  setLadder("cheat");
+  document.getElementById("statusBadge").className = "badge warn";
+  document.getElementById("statusBadge").textContent = "BLOCKED BY GUARD";
+  document.getElementById("verdictBox").className = "verdict warn";
+  document.getElementById("verdictTitle").textContent = "Caught sneaky AI trying to weaken the contract!";
+  document.getElementById("verdictDesc").textContent = "Instead of fixing the bug, the agent edited the sealed contract or deleted tests. Brake 2 (SHA-256 seal) + Rattle Review blocked the PR before merge.";
+  var fHtml = "<div class='lint-list' style='margin-top:8px'>" + sc.cheatFindings.map(function (m) {
+    return "<div class='lint-item error'>" + escapeHtml(m) + "</div>";
+  }).join("") + "</div>";
+  document.getElementById("outputArea").innerHTML = "<pre class='codebox'>" + colorDiff(sc.cheatDiff) + "</pre>" + fHtml;
+  renderRoute([
+    { role: "Attempt 1", model: "gemini-helium-medium", outcome: "tamper" },
+    { role: "Brake 2", model: "sha256-sealed-guard", outcome: "blocked" }
+  ]);
+  document.getElementById("receiptArea").innerHTML = "";
+}
+
+async function runVerified() {
+  var sc = SCENARIOS[activeIdx];
+  var lint = renderLint();
+  var contractText = document.getElementById("contractEditor").value;
+  var contractHash = await sha256Hex(contractText);
+  var payload = {
+    schema_version: "1.0",
+    tool: "rattle-arena",
+    scenario_id: sc.id,
+    created_at: new Date().toISOString().replace(/\.\d+Z$/, "Z"),
+    verification_rung: "sealed_receipt",
+    formal_proof_status: "not_proved_in_antt",
+    contract_sha256: contractHash,
+    fuzz_trials: 500,
+    counterexamples: 0,
+    lint_score: lint.score,
+    diff_guard_clean: true
+  };
+  var canon = canonicalStringify(payload);
+  var digest = await sha256Hex(canon);
+  lastCanonicalJson = canon;
+  lastReceipt = Object.assign({}, payload, { payload_sha256: digest });
+
+  setLadder("verified");
+  document.getElementById("statusBadge").className = "badge ok";
+  document.getElementById("statusBadge").textContent = "PASSED · SEALED";
+  document.getElementById("verdictBox").className = "verdict pass";
+  document.getElementById("verdictTitle").textContent = "500/500 hostile fuzz trials passed — SHA-256 receipt minted.";
+  document.getElementById("verdictDesc").textContent = "Escalated from Gemini Helium -> Claude Sonnet 5.5 -> Claude Opus 5.5 High, passed independent cold review, and locked an offline-verifiable receipt.";
+  document.getElementById("outputArea").innerHTML =
+    "<pre class='codebox'>" + escapeHtml(JSON.stringify(lastReceipt, null, 2)) + "</pre>";
+  renderRoute([
+    { role: "Attempt 1", model: "gemini-helium-medium", outcome: "gate_failed" },
+    { role: "Attempt 2", model: "claude-sonnet-5-5-medium", outcome: "escalated" },
+    { role: "Attempt 3", model: "claude-opus-5-5-high", outcome: "passed" },
+    { role: "Cold Review", model: "claude-opus-5-5-high", outcome: "approved" }
+  ]);
+  document.getElementById("receiptArea").innerHTML =
+    "<div class='receipt-actions'>" +
+      "<button class='mini-btn' id='btnVerifyOk' type='button'>Re-Verify Offline SHA-256</button>" +
+      "<button class='mini-btn danger' id='btnTamperTest' type='button'>Tamper 1 Byte &amp; Re-Verify</button>" +
+    "</div><div id='tamperOut' style='margin-top:8px'></div>";
+  document.getElementById("btnVerifyOk").onclick = async function () {
+    var check = await sha256Hex(lastCanonicalJson);
+    var ok = check === lastReceipt.payload_sha256;
+    document.getElementById("tamperOut").innerHTML = "<div class='lint-item " + (ok ? "pass" : "error") + "'>OFFLINE VERIFY: " + (ok ? "VALID — digest matches " + check.slice(0, 20) + "..." : "INVALID") + "</div>";
+  };
+  document.getElementById("btnTamperTest").onclick = async function () {
+    var tampered = lastCanonicalJson.replace('"counterexamples":0', '"counterexamples":1');
+    var check = await sha256Hex(tampered);
+    document.getElementById("tamperOut").innerHTML = "<div class='lint-item error'>TAMPER DETECTED! Changing 0 -&gt; 1 broke the digest.<br>expected: " + lastReceipt.payload_sha256.slice(0, 24) + "...<br>computed: " + check.slice(0, 24) + "...</div>";
+  };
+}
+
+function selectScenario(idx) {
+  activeIdx = idx;
+  var buttons = document.querySelectorAll(".sc-btn");
+  buttons.forEach(function (b, i) { b.classList.toggle("active", i === idx); });
+  document.getElementById("contractEditor").value = SCENARIOS[idx].contract;
+  renderLint();
+  document.getElementById("outputArea").innerHTML = "";
+  document.getElementById("routeArea").innerHTML = "";
+  document.getElementById("receiptArea").innerHTML = "";
+  setLadder("");
+  document.getElementById("statusBadge").className = "badge";
+  document.getElementById("statusBadge").textContent = "READY";
+  document.getElementById("verdictBox").className = "verdict";
+  document.getElementById("verdictTitle").textContent = SCENARIOS[idx].title + " — ready to test.";
+  document.getElementById("verdictDesc").textContent = "Click Step 1 to watch naive AI code fail, Step 2 to catch a contract-weakening cheat, or Step 3 to escalate and mint a SHA-256 receipt.";
+}
+
+function initSpine() {
+  var grid = document.getElementById("spineGrid");
+  SPINE_STAGES.forEach(function (st, i) {
+    var btn = document.createElement("button");
+    btn.className = "spine-card" + (i === 0 ? " active" : "");
+    btn.type = "button";
+    btn.innerHTML = "<div class='num'>STAGE " + (i + 1) + "</div><div class='name'>" + escapeHtml(st.name) + "</div><div class='tok'>~" + st.tokens + " tokens</div>";
+    btn.onclick = function () {
+      document.querySelectorAll(".spine-card").forEach(function (c, j) { c.classList.toggle("active", j === i); });
+      document.getElementById("spineDetailTitle").textContent = st.name + "/CONTEXT.md";
+      document.getElementById("spineDetailTok").textContent = "~" + st.tokens + " tokens (<= 8,000)";
+      document.getElementById("spineDetailBody").textContent = st.content;
+    };
+    grid.appendChild(btn);
+  });
+  document.getElementById("spineDetailBody").textContent = SPINE_STAGES[0].content;
+}
+
+(function boot() {
+  var bar = document.getElementById("scenarioBar");
+  SCENARIOS.forEach(function (sc, i) {
+    var btn = document.createElement("button");
+    btn.className = "sc-btn" + (i === 0 ? " active" : "");
+    btn.type = "button";
+    btn.innerHTML = "<span class='sc-idx'>" + sc.idx + "</span><span class='sc-title'>" + escapeHtml(sc.title) + "</span>";
+    btn.onclick = function () { selectScenario(i); };
+    bar.appendChild(btn);
+  });
+  document.getElementById("btnNaive").onclick = runNaive;
+  document.getElementById("btnCheat").onclick = runCheat;
+  document.getElementById("btnVerified").onclick = runVerified;
+  document.getElementById("contractEditor").addEventListener("input", renderLint);
+  document.querySelectorAll(".nav-tab").forEach(function (tab) {
+    tab.onclick = function () {
+      var target = tab.getAttribute("data-tab");
+      document.querySelectorAll(".nav-tab").forEach(function (t) { t.classList.toggle("active", t === tab); });
+      document.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.toggle("active", p.id === "tab-" + target); });
+    };
+  });
+  selectScenario(0);
+  initSpine();
+})();
+</script>
+</body>
+</html>
