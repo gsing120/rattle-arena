@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 class RattleArenaTests(unittest.TestCase):
     def test_all_contracts_lint_cleanly(self) -> None:
         reports = lint_contracts_dir(ROOT / "contracts")
-        self.assertEqual(len(reports), 6)
+        self.assertEqual(len(reports), 7)
         for rep in reports:
             self.assertTrue(rep["ok"], f"lint failed for {rep['file']}: {rep['diagnostics']}")
             self.assertGreaterEqual(rep["score"], 90)
@@ -83,6 +83,8 @@ class RattleArenaTests(unittest.TestCase):
         self.assertIn("runFastlaneClient", html)
         self.assertIn("rattle-mesh", html)
         self.assertIn("runMeshClient", html)
+        self.assertIn("rattle-recall", html)
+        self.assertIn("runRecallClient", html)
         self.assertNotIn("https://cdn.", html)
 
 

@@ -15,7 +15,7 @@ from .web import serve
 
 def _cmd_demo(args: argparse.Namespace) -> int:
     print("=== rattle-arena: Rattle Ecosystem Instant Demo ===")
-    print("Watch 6 boundaries: naive fail -> cheat blocked -> verified SHA-256 receipt. Fastlane proves a speedup; Mesh proves a watertight 3D solid.\n")
+    print("Watch 7 boundaries: naive fail -> cheat blocked -> verified SHA-256 receipt. Fastlane proves a speedup; Mesh a watertight solid; Recall semantic memory under 10ms.\n")
     ok_all = True
     for sid in SCENARIO_META:
         naive = run_scenario(sid, mode="naive", trials=200)

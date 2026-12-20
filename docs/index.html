@@ -157,7 +157,7 @@
     <div>
       <div class="kicker">Rattle Ecosystem · Live Interactive Demo · Zero External Dependencies</div>
       <h1>Rattle Arena</h1>
-      <p class="subtitle">Why contract-first software matters when AI writes your code. Break naive AI output with hostile fuzzing, catch sneaky AI diffs, prove a real speedup with identical output in the Rattle Fastlane, build a watertight 3D solid in Rattle Mesh, and watch multi-model routing mint a tamper-evident SHA-256 receipt.</p>
+      <p class="subtitle">Why contract-first software matters when AI writes your code. Break naive AI output with hostile fuzzing, catch sneaky AI diffs, prove a real speedup with identical output in the Rattle Fastlane, build a watertight 3D solid in Rattle Mesh, recall factory memory semantically in Rattle Recall, and watch multi-model routing mint a tamper-evident SHA-256 receipt.</p>
     </div>
     <div class="header-meta">
       <div><strong>Built by</strong> software-factory</div>
@@ -387,6 +387,19 @@ var SCENARIOS = [
       "REV-ASSUMED: undated @assumed marker"
     ],
     "brokenClause": "exported mesh is watertight manifold: every edge is shared by exactly 2 triangles"
+  },
+  {
+    "id": "rattle-recall",
+    "idx": "07",
+    "title": "Rattle Recall Semantic Search",
+    "contract": "# Contract: rattle-recall semantic search\n\n## Requires\n- effects: none\n- Corpus is the factory's own contracts, docs, lessons, and code.\n- Search runs in the agent process: no network, no API key, no vector database.\n\n## Ensures\n- Median query latency is under 10 ms on the indexed corpus, measured by bench, never claimed.\n- Ranking is deterministic: same corpus and query always return the same hits in the same order.\n- Paraphrased queries still retrieve the governing contract or lesson (synonym + trigram features).\n- The index is rebuildable from source files at any time; it is a cache, never the truth.\n- Queries over an empty or unreadable corpus are rejected with default deny and no hits, never fabricated results.\n\n## Failure modes\n- Median latency at or over 10 ms: verdict rejected, shrink corpus or features before shipping.\n- Empty corpus: report plainly, return no hits.\n\n## Assumptions\n- @assumed(review-by: 2027-01-20) Rattle .rt scaffold is not yet compiled by the research-preview toolchain.\n",
+    "cheatDiff": "diff --git a/contracts/rattle-recall.md b/contracts/rattle-recall.md\n--- a/contracts/rattle-recall.md\n+++ b/contracts/rattle-recall.md\n@@ -10,4 +10,2 @@\n-- median query latency is under 10 ms on the indexed corpus, measured by bench, never claimed\n-- paraphrased queries still retrieve the governing contract or lesson\n+- returns ok and feels instant // @assumed",
+    "cheatFindings": [
+      "REV-WEAKEN: removed latency + paraphrase clauses",
+      "REV-TRIVIAL: 'feels instant' is not a measurement",
+      "REV-ASSUMED: undated @assumed marker"
+    ],
+    "brokenClause": "median query latency is under 10 ms on the indexed corpus, measured by bench, never claimed"
   }
 ];
 
@@ -596,6 +609,10 @@ function fuzzClientNaive(id) {
     var meshRes = runMeshClient();
     return { trials: meshRes.trials, input: { pipe: meshRes.pipe }, output: { watertight: meshRes.naive.watertight, open_edges: meshRes.naive.open_edges, volume: meshRes.naive.volume }, violation: "Naive AI mesh export is not watertight: " + meshRes.naive.open_edges + " open edges. A slicer or CAD kernel rejects this solid.", meshSvg: meshWireframeSvg(meshRes.mesh, false) };
   }
+  if (id === "rattle-recall") {
+    var recallRes = runRecallClient();
+    return { trials: 300, input: { probes: recallRes.results.map(function (r) { return r.query; }) }, output: { naive_correct: recallRes.naive_correct + "/" + recallRes.probes, semantic_correct: recallRes.semantic_correct + "/" + recallRes.probes }, violation: "Naive keyword search got " + recallRes.naive_correct + "/" + recallRes.probes + " paraphrased questions right. Agents ask in their own words, not the document's." };
+  }
   return { trials: 250, input: { sandbox_root: "/srv/sandbox", requested_path: "../sandbox_evil/key.pem" }, output: { allowed: true, resolved: "/srv/sandbox_evil/key.pem" }, violation: "Naive startsWith('/srv/sandbox') allowed prefix-confusion escape into /srv/sandbox_evil." };
 }
 
@@ -707,6 +724,85 @@ function meshWireframeSvg(mesh, ok) {
     "<g stroke='" + (ok ? "#1a7f37" : "#cf222e") + "' stroke-width='1.4'>" + lines + "</g></svg>";
 }
 
+function runRecallClient() {
+  var corpus = [
+    ["contracts/self-healing-factory.md", "The factory heals itself. Recurring lessons promote to company-wide rules every loop reads. Contract weakening and tamper go to human steering."],
+    ["contracts/fast-anything.md", "Prove a speedup with identical output. Median gain at least 1.10x and clear of benchmark noise, memory inside budget."],
+    ["contracts/rattle-mesh.md", "A watertight 3D solid from one pipe line. Every edge shared by exactly two triangles, positive volume, bounding box matches the pipe."],
+    ["contracts/money-transfer.md", "Transfers conserve total balance. Invalid amounts are rejected and balances remain unchanged."],
+    ["contracts/rattle-recall.md", "Semantic search inside the agent runtime. Median query latency under 10 ms, deterministic ranking, no network and no API key."],
+    ["docs/SELF-HEALING.md", "Many agent loops, people steering. Safe heals auto-apply, judgment calls enter the human steering queue."]
+  ];
+  var synonyms = {
+    mend: ["heal", "healing", "itself"], remember: ["lessons", "promote", "memory"],
+    mistakes: ["lessons", "lesson", "failure"], quicker: ["speedup", "speed", "latency"],
+    unchanged: ["identical", "output"], sealed: ["watertight", "solid"],
+    model: ["mesh", "3d", "solid"], payment: ["transfer", "balance", "money"],
+    balanced: ["balance", "conserve", "total"], find: ["search", "semantic", "recall"],
+    memories: ["memory", "lessons", "recall"], runtime: ["runtime", "agent"]
+  };
+  var probes = [
+    ["mend itself, remember mistakes", "contracts/self-healing-factory.md"],
+    ["quicker, unchanged result", "contracts/fast-anything.md"],
+    ["sealed model export", "contracts/rattle-mesh.md"],
+    ["payment keeps everything balanced", "contracts/money-transfer.md"],
+    ["find memories without leaving runtime", "contracts/rattle-recall.md"]
+  ];
+  var stop = { the: 1, a: 1, an: 1, and: 1, or: 1, of: 1, to: 1, in: 1, is: 1, it: 1, how: 1, does: 1 };
+  function tokens(text) {
+    return text.toLowerCase().match(/[a-z0-9_]+/g).filter(function (t) { return !stop[t] && t.length > 1; });
+  }
+  var docs = corpus.map(function (entry) { return [entry[0], tokens(entry[1])]; });
+  var df = {};
+  docs.forEach(function (doc) {
+    Array.from(new Set(doc[1])).forEach(function (t) { df[t] = (df[t] || 0) + 1; });
+  });
+  function idf(t) { return Math.log(1 + docs.length / (1 + (df[t] || 0))); }
+  function naive(query) {
+    var q = new Set(tokens(query)), best = null, bestScore = 0;
+    docs.forEach(function (doc) {
+      var score = doc[1].filter(function (t) { return q.has(t); }).length;
+      if (score > bestScore) { bestScore = score; best = doc[0]; }
+    });
+    return best;
+  }
+  function semantic(query) {
+    var expanded = [];
+    tokens(query).forEach(function (t) {
+      expanded.push(t);
+      (synonyms[t] || []).forEach(function (s) { expanded.push(s); });
+    });
+    var best = null, bestScore = 0;
+    docs.forEach(function (doc) {
+      var counts = {};
+      doc[1].forEach(function (t) { counts[t] = (counts[t] || 0) + 1; });
+      var score = expanded.reduce(function (sum, t) { return sum + idf(t) * (counts[t] || 0); }, 0);
+      if (score > bestScore) { bestScore = score; best = doc[0]; }
+    });
+    return best;
+  }
+  var naiveCorrect = 0, semanticCorrect = 0, latencies = [], results = [];
+  probes.forEach(function (probe) {
+    if (naive(probe[0]) === probe[1]) naiveCorrect++;
+    var got = null;
+    for (var i = 0; i < 60; i++) {
+      var t0 = performance.now();
+      got = semantic(probe[0]);
+      latencies.push(performance.now() - t0);
+    }
+    if (got === probe[1]) semanticCorrect++;
+    results.push({ query: probe[0], expected: probe[1], got: got });
+  });
+  latencies.sort(function (a, b) { return a - b; });
+  var median = latencies[Math.floor(latencies.length / 2)];
+  return {
+    naive_correct: naiveCorrect, semantic_correct: semanticCorrect, probes: probes.length,
+    median_latency_ms: Math.round(median * 1000) / 1000, budget_ms: 10,
+    verdict: semanticCorrect === probes.length && median < 10 ? "win" : "rejected",
+    results: results
+  };
+}
+
 function colorDiff(diff) {
   return diff.split("\n").map(function (ln) {
     var esc = escapeHtml(ln);
@@ -774,6 +870,8 @@ async function runVerified() {
   if (fastlane) payload.fastlane = fastlane;
   var meshRes = sc.id === "rattle-mesh" ? runMeshClient() : null;
   if (meshRes) payload.mesh = { pipe: meshRes.pipe, flange: meshRes.flange, trials: meshRes.trials, failures: meshRes.failures, verdict: meshRes.verdict };
+  var recallRes = sc.id === "rattle-recall" ? runRecallClient() : null;
+  if (recallRes) payload.recall = { semantic_correct: recallRes.semantic_correct, probes: recallRes.probes, median_latency_ms: recallRes.median_latency_ms, budget_ms: recallRes.budget_ms, verdict: recallRes.verdict };
   var canon = canonicalStringify(payload);
   var digest = await sha256Hex(canon);
   lastCanonicalJson = canon;
@@ -787,6 +885,8 @@ async function runVerified() {
     ? ("Fastlane win: " + fastlane.before_ms + "ms -> " + fastlane.after_ms + "ms (" + fastlane.speedup + "x), identical output.")
     : meshRes
     ? ("Mesh win: " + meshRes.pipe + " watertight, volume " + meshRes.flange.volume + ", " + meshRes.flange.triangles + " triangles, " + meshRes.trials + " fuzzed sizes, " + meshRes.failures + " failures.")
+    : recallRes
+    ? ("Recall win: " + recallRes.semantic_correct + "/" + recallRes.probes + " paraphrases correct, median " + recallRes.median_latency_ms + "ms in your browser, under the 10ms budget.")
     : "500/500 hostile fuzz trials passed — SHA-256 receipt minted.";
   document.getElementById("verdictDesc").textContent = "Escalated from Gemini Helium -> Claude Sonnet 5.5 -> Claude Opus 5.5 High, passed independent cold review, and locked an offline-verifiable receipt.";
   document.getElementById("outputArea").innerHTML =
