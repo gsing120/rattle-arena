@@ -6,22 +6,23 @@ An instant-aha, zero-dependency demo of the **Rattle contract-first ecosystem** 
 
 ## Why people get it in 10 seconds
 
-Pick any of 4 real security boundaries (`money-transfer`, `auth-token`, `varint-parser`, `sandbox-path`) and click 3 buttons:
+Pick any of 5 real boundaries (`money-transfer`, `auth-token`, `varint-parser`, `sandbox-path`, `fast-anything`) and click 3 buttons:
 
 1. **Run Naive AI Code** — hostile fuzzing breaks the implementation and shrinks to the exact minimal counterexample.
 2. **Simulate Sneaky AI Diff** — catches the AI trying to quietly delete `ensures` clauses, add `TODO`/`@assumed`, or drop tests.
-3. **Escalate & Mint SHA-256 Receipt** — routes `Gemini Helium -> Claude Sonnet 5.5 -> Claude Opus 5.5 High`, passes 500/500 hostile fuzz trials, mints a tamper-evident SHA-256 receipt, and lets you flip 1 byte to watch verification fail live.
+3. **Rattle Fastlane** (`fast-anything`): profile an O(n^2) dedupe hotspot, rewrite it O(n) under a Rattle contract (`rattle-fastlane/src/lib.rt`), and prove the speedup with byte-identical output across equivalence trials. A gain inside noise or different output is not a win.
+4. **Escalate & Mint SHA-256 Receipt** — routes `Gemini Helium -> Claude Sonnet 5.5 -> Claude Opus 5.5 High`, passes 500/500 hostile fuzz trials, mints a tamper-evident SHA-256 receipt, and lets you flip 1 byte to watch verification fail live.
 
 ## Quick Start
 
 ```sh
-# Run all 4 scenarios in your terminal
+# Run all 5 scenarios in your terminal
 python3 -m rattle_arena demo
 
 # Start the local interactive web app
 python3 -m rattle_arena serve --port 8765
 
-# Lint the 4 security contracts
+# Lint the 5 contracts
 python3 -m rattle_arena lint contracts
 
 # Run tests

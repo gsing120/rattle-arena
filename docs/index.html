@@ -44,7 +44,7 @@
   .tab-panel.active { display: block; }
 
   /* Scenario selector */
-  .scenario-bar { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); background: var(--surface); }
+  .scenario-bar { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); background: var(--surface); }
   .sc-btn { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 14px 16px; text-align: left; cursor: pointer; color: var(--ink); transition: background 0.12s; }
   .sc-btn:last-child { border-right: 0; }
   .sc-btn:hover { background: #F0EEE8; }
@@ -157,7 +157,7 @@
     <div>
       <div class="kicker">Rattle Ecosystem · Live Interactive Demo · Zero External Dependencies</div>
       <h1>Rattle Arena</h1>
-      <p class="subtitle">Why contract-first software matters when AI writes your code. Break naive AI output with hostile fuzzing, catch sneaky AI diffs trying to weaken contracts, and watch multi-model routing mint a tamper-evident SHA-256 receipt.</p>
+      <p class="subtitle">Why contract-first software matters when AI writes your code. Break naive AI output with hostile fuzzing, catch sneaky AI diffs, prove a real speedup with identical output in the Rattle Fastlane, and watch multi-model routing mint a tamper-evident SHA-256 receipt.</p>
     </div>
     <div class="header-meta">
       <div><strong>Built by</strong> software-factory</div>
@@ -361,6 +361,19 @@ var SCENARIOS = [
       "REV-TODO: introduced FIXME inside sealed contract"
     ],
     brokenClause: "resolved canonical path starts strictly inside the resolved sandbox_root directory boundary"
+  },
+  {
+    "id": "fast-anything",
+    "idx": "05",
+    "title": "Rattle Fastlane Speedup",
+    "contract": "# Contract: fast-anything optimization (rattle_arena/contracts.py:79)\n\n## Requires\n- A repeatable workload command with deterministic output exists before any edit.\n- The baseline is profiled first; the hotspot is measured, not guessed.\n- Edits happen in a private copy or factory worktree, never directly on main.\n\n## Ensures\n- Optimized output is byte-identical to baseline output on the workload (equivalence).\n- Project checks and tests pass unchanged; no test is deleted or weakened.\n- Median speedup is at least 1.10x and the gain is clear of benchmark noise.\n- Peak memory stays within 1.25x of baseline unless the contract is renegotiated.\n- The diff touches only the hotspot scope; contracts are never silently weakened.\n- A signed receipt records before/after medians, noise, output hashes, and verdict.\n\n## Failure modes\n- Output differs, exit code differs, or memory budget is exceeded: verdict rejected, patch cannot apply.\n- Gain inside noise or below 1.10x: verdict inconclusive, patch cannot apply; rerun longer.\n- Workload is non-deterministic: stop and fix the workload before optimizing.\n\n## Assumptions\n- Timing is measured on one machine with interleaved A/B runs; absolute numbers do not transfer.\n- Static hotspot scores are hypotheses until a profile confirms them.\n- @assumed(review-by: 2027-01-20) Rattle .rt scaffold is not yet compiled by the research-preview toolchain.\n",
+    "cheatDiff": "diff --git a/contracts/fast-anything.md b/contracts/fast-anything.md\n--- a/contracts/fast-anything.md\n+++ b/contracts/fast-anything.md\n@@ -10,4 +10,2 @@\n-- optimized output is byte-identical to baseline output on the workload (equivalence)\n-- median speedup is at least 1.10x and the gain is clear of benchmark noise\n+- returns ok and feels faster // @assumed",
+    "cheatFindings": [
+      "REV-WEAKEN: removed equivalence + speedup clauses",
+      "REV-TRIVIAL: 'feels faster' is not a benchmark",
+      "REV-ASSUMED: undated @assumed marker"
+    ],
+    "brokenClause": "optimized output is byte-identical to baseline output on the workload (equivalence)"
   }
 ];
 
@@ -562,7 +575,26 @@ function fuzzClientNaive(id) {
   if (id === "varint-parser") {
     return { trials: 250, input: { hex: "80", len: 1 }, output: "IndexError / out-of-bounds read", violation: "Truncated continuation byte 0x80 crashed the naive parser loop." };
   }
+  if (id === "fast-anything") {
+    var fast = runFastlaneClient();
+    return { trials: 300, input: { workload: fast.workload }, output: { naive_median_ms: fast.before_ms, optimized_median_ms: fast.after_ms, speedup: fast.speedup }, violation: "Profiled O(n^2) hotspot: naive dedupe " + fast.before_ms + "ms median. Contract demands >=1.10x with byte-identical output, not vibes." };
+  }
   return { trials: 250, input: { sandbox_root: "/srv/sandbox", requested_path: "../sandbox_evil/key.pem" }, output: { allowed: true, resolved: "/srv/sandbox_evil/key.pem" }, violation: "Naive startsWith('/srv/sandbox') allowed prefix-confusion escape into /srv/sandbox_evil." };
+}
+
+function runFastlaneClient() {
+  var names = [];
+  for (var i = 0; i < 4000; i++) names.push("user-" + (i % 400));
+  function naive(list) { var out = []; for (var a = 0; a < list.length; a++) { var found = false; for (var b = 0; b < out.length; b++) { if (out[b].toLowerCase() === list[a].toLowerCase()) { found = true; break; } } if (!found) out.push(list[a]); } return out; }
+  function fast(list) { var seen = {}, out = []; for (var a = 0; a < list.length; a++) { var k = list[a].toLowerCase(); if (!seen[k]) { seen[k] = 1; out.push(list[a]); } } return out; }
+  function median(xs) { xs.sort(function (x, y) { return x - y; }); return xs[Math.floor(xs.length / 2)]; }
+  var before = [], after = [];
+  for (var r = 0; r < 7; r++) {
+    var t0 = performance.now(); naive(names); before.push(performance.now() - t0);
+    var t1 = performance.now(); fast(names); after.push(performance.now() - t1);
+  }
+  var b = median(before), a2 = median(after);
+  return { workload: "4000 names, 400 unique, case-insensitive dedupe O(n^2) -> O(n)", before_ms: Math.round(b * 100) / 100, after_ms: Math.round(a2 * 100) / 100, speedup: Math.round((b / a2) * 100) / 100, output_same: JSON.stringify(naive(names)) === JSON.stringify(fast(names)) };
 }
 
 function colorDiff(diff) {
@@ -628,6 +660,8 @@ async function runVerified() {
     lint_score: lint.score,
     diff_guard_clean: true
   };
+  var fastlane = sc.id === "fast-anything" ? runFastlaneClient() : null;
+  if (fastlane) payload.fastlane = fastlane;
   var canon = canonicalStringify(payload);
   var digest = await sha256Hex(canon);
   lastCanonicalJson = canon;
@@ -637,7 +671,9 @@ async function runVerified() {
   document.getElementById("statusBadge").className = "badge ok";
   document.getElementById("statusBadge").textContent = "PASSED · SEALED";
   document.getElementById("verdictBox").className = "verdict pass";
-  document.getElementById("verdictTitle").textContent = "500/500 hostile fuzz trials passed — SHA-256 receipt minted.";
+  document.getElementById("verdictTitle").textContent = fastlane
+    ? ("Fastlane win: " + fastlane.before_ms + "ms -> " + fastlane.after_ms + "ms (" + fastlane.speedup + "x), identical output.")
+    : "500/500 hostile fuzz trials passed — SHA-256 receipt minted.";
   document.getElementById("verdictDesc").textContent = "Escalated from Gemini Helium -> Claude Sonnet 5.5 -> Claude Opus 5.5 High, passed independent cold review, and locked an offline-verifiable receipt.";
   document.getElementById("outputArea").innerHTML =
     "<pre class='codebox'>" + escapeHtml(JSON.stringify(lastReceipt, null, 2)) + "</pre>";

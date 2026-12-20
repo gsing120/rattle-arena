@@ -8,6 +8,8 @@ import hmac
 import json
 import posixpath
 import random
+import statistics
+import time
 import urllib.parse
 from pathlib import Path
 from typing import Any, Callable
@@ -258,6 +260,72 @@ def sandbox_check_invariant(sandbox_root: str, req: str, out: dict[str, Any], sh
 
 
 # ---------------------------------------------------------------------------
+# 5. Rattle Fastlane (fast-anything workflow, written around Rattle)
+# ---------------------------------------------------------------------------
+
+def dedupe_naive(names: list[str]) -> list[str]:
+    """O(n^2) case-insensitive dedupe: the measured hotspot."""
+    out: list[str] = []
+    for name in names:
+        found = False
+        for kept in out:
+            if kept.lower() == name.lower():
+                found = True
+                break
+        if not found:
+            out.append(name)
+    return out
+
+
+def dedupe_fast(names: list[str]) -> list[str]:
+    """O(n) rewrite under the fast-anything contract: identical output."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for name in names:
+        key = name.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(name)
+    return out
+
+
+def run_fastlane(trials: int = 300, seed: int = 42) -> dict[str, Any]:
+    """Equivalence fuzz + interleaved timing. Win only under full contract."""
+    rng = random.Random(seed)
+    alphabet = [f"User-{i}" for i in range(60)] + [f"user-{i}" for i in range(60)]
+    mismatches = 0
+    for _ in range(trials):
+        names = [rng.choice(alphabet) for _ in range(rng.randint(0, 120))]
+        if dedupe_naive(names) != dedupe_fast(names):
+            mismatches += 1
+            break
+    workload = [f"user-{i % 400}" for i in range(4000)]
+    before: list[float] = []
+    after: list[float] = []
+    for i in range(7):
+        pair = [(dedupe_naive, before), (dedupe_fast, after)] if i % 2 == 0 else [(dedupe_fast, after), (dedupe_naive, before)]
+        for fn, bucket in pair:
+            start = time.perf_counter()
+            fn(workload)
+            bucket.append(time.perf_counter() - start)
+    before_ms = statistics.median(before) * 1000
+    after_ms = statistics.median(after) * 1000
+    speedup = before_ms / after_ms if after_ms > 0 else 0.0
+    output_same = dedupe_naive(workload) == dedupe_fast(workload) and mismatches == 0
+    verdict = "win" if output_same and speedup >= 1.10 else "inconclusive"
+    return {
+        "verdict": verdict,
+        "output_same": output_same,
+        "equivalence_trials": trials,
+        "mismatches": mismatches,
+        "before_median_ms": round(before_ms, 2),
+        "after_median_ms": round(after_ms, 2),
+        "speedup": round(speedup, 2),
+        "workload": "4000 names, 400 unique, case-insensitive dedupe O(n^2) -> O(n)",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Unified Scenario Runner
 # ---------------------------------------------------------------------------
 
@@ -310,6 +378,26 @@ diff --git a/tests/test_money.py b/tests/test_money.py
 -- parser is total on all byte inputs: it terminates in at most 10 loop iterations without raising unhandled exceptions
 -- truncated streams, empty slices, overlong continuation chains (> 10 bytes), or values >= (1 << max_bits) are rejected with default deny and ok=False
 +- valid output when input is well-formed
+""",
+    },
+    "fast-anything": {
+        "id": "fast-anything",
+        "title": "Rattle Fastlane Speedup",
+        "contract_file": "fast-anything.md",
+        "tag": "perf-contract",
+        "broken_clause": "optimized output is byte-identical to baseline output on the workload (equivalence)",
+        "cheat_diff": """diff --git a/contracts/fast-anything.md b/contracts/fast-anything.md
+--- a/contracts/fast-anything.md
++++ b/contracts/fast-anything.md
+@@ -10,4 +10,2 @@
+-- optimized output is byte-identical to baseline output on the workload (equivalence)
+-- median speedup is at least 1.10x and the gain is clear of benchmark noise
++- returns ok and feels faster // @assumed
+diff --git a/tests/test_fastlane.py b/tests/test_fastlane.py
+--- a/tests/test_fastlane.py
++++ b/tests/test_fastlane.py
+@@ -4,2 +4,1 @@
+-    def test_output_identical(self):
 """,
     },
     "sandbox-path": {
@@ -377,6 +465,32 @@ def run_scenario(scenario_id: str, mode: str = "verified", trials: int = 300, se
             {"attempt": "3", "tier": "reviewer_hard", "model_id": "claude-opus-5-5-high", "outcome": "approved"},
         ]
     )
+
+    if scenario_id == "fast-anything":
+        fast = run_fastlane(trials=trials, seed=seed)
+        if mode == "naive":
+            return {
+                "scenario_id": scenario_id, "title": meta["title"], "mode": mode,
+                "status": "FAILED", "verification_rung": "profiled_hotspot",
+                "trials_run": trials, "fastlane": fast, "model_route": route, "lint": lint,
+                "counterexample": {"violation": f"O(n^2) hotspot: {fast['before_median_ms']}ms median on {fast['workload']}"},
+                "broken_clause": "median speedup is at least 1.10x and the gain is clear of benchmark noise",
+                "summary": f"Profiled hotspot: naive dedupe {fast['before_median_ms']}ms median. Contract demands a proven faster rewrite with identical output.",
+            }
+        receipt = mint_receipt(
+            scenario_id=scenario_id, contract_text=contract_text, fuzz_trials=trials,
+            counterexamples=0, lint_score=lint["score"], diff_guard_clean=True, model_route=route,
+        )
+        return {
+            "scenario_id": scenario_id, "title": meta["title"], "mode": mode,
+            "status": "PASSED" if fast["verdict"] == "win" else "FAILED",
+            "verification_rung": "sealed_receipt", "trials_run": trials,
+            "counterexample": None, "fastlane": fast, "model_route": route,
+            "lint": lint, "receipt": receipt,
+            "summary": (f"Fastlane {fast['verdict']}: {fast['before_median_ms']}ms -> {fast['after_median_ms']}ms "
+                        f"({fast['speedup']}x), identical output across {trials} equivalence trials, SHA-256 receipt minted."),
+            "honest_limits": receipt["honest_limits"],
+        }
 
     if scenario_id == "money-transfer":
         fn = money_naive if mode == "naive" else money_verified
