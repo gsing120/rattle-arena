@@ -44,7 +44,7 @@
   .tab-panel.active { display: block; }
 
   /* Scenario selector */
-  .scenario-bar { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--line); background: var(--surface); }
+  .scenario-bar { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); background: var(--surface); }
   .sc-btn { border: 0; border-right: 1px solid var(--line); background: transparent; padding: 14px 16px; text-align: left; cursor: pointer; color: var(--ink); transition: background 0.12s; }
   .sc-btn:last-child { border-right: 0; }
   .sc-btn:hover { background: #F0EEE8; }
@@ -157,7 +157,7 @@
     <div>
       <div class="kicker">Rattle Ecosystem · Live Interactive Demo · Zero External Dependencies</div>
       <h1>Rattle Arena</h1>
-      <p class="subtitle">Why contract-first software matters when AI writes your code. Break naive AI output with hostile fuzzing, catch sneaky AI diffs, prove a real speedup with identical output in the Rattle Fastlane, and watch multi-model routing mint a tamper-evident SHA-256 receipt.</p>
+      <p class="subtitle">Why contract-first software matters when AI writes your code. Break naive AI output with hostile fuzzing, catch sneaky AI diffs, prove a real speedup with identical output in the Rattle Fastlane, build a watertight 3D solid in Rattle Mesh, and watch multi-model routing mint a tamper-evident SHA-256 receipt.</p>
     </div>
     <div class="header-meta">
       <div><strong>Built by</strong> software-factory</div>
@@ -374,6 +374,19 @@ var SCENARIOS = [
       "REV-ASSUMED: undated @assumed marker"
     ],
     "brokenClause": "optimized output is byte-identical to baseline output on the workload (equivalence)"
+  },
+  {
+    "id": "rattle-mesh",
+    "idx": "06",
+    "title": "Rattle Mesh 3D Modeling",
+    "contract": "# Contract: rattle mesh modeling\n\n## Requires\n- The model is one declarative pipe line an agent can write in one turn, for example box(4, 2, 0.4) | bevel(0.1).\n- Dimensions are positive finite numbers in one declared unit.\n- CSG booleans route to the external Sculta engine process, never copied code.\n\n## Ensures\n- Exported mesh is watertight manifold: every edge is shared by exactly 2 triangles.\n- Mesh volume is positive and the bounding box matches the pipe dimensions.\n- Triangle count stays inside the declared budget for agent token and render cost.\n- Export is deterministic: the same pipe line produces byte-identical STL output.\n- The verdict core is written in Rattle (rattle-mesh/src/lib.rt) and mirrored by the harness.\n\n## Failure modes\n- Non-manifold edges, zero volume, or budget overflow: verdict rejected, no export is trusted.\n- Unsupported op in the built-in lane: clear routing error naming the external engine.\n- Degenerate dimensions are rejected before meshing.\n\n## Assumptions\n- Built-in lane covers primitives, bevel, shell, transforms, and patterns; full B-rep CSG is external.\n- @assumed(review-by: 2027-01-20) Rattle .rt scaffold is not yet compiled by the research-preview toolchain.\n",
+    "cheatDiff": "diff --git a/contracts/rattle-mesh.md b/contracts/rattle-mesh.md\n--- a/contracts/rattle-mesh.md\n+++ b/contracts/rattle-mesh.md\n@@ -10,4 +10,2 @@\n-- exported mesh is watertight manifold: every edge is shared by exactly 2 triangles\n-- mesh volume is positive and the bounding box matches the pipe dimensions\n+- returns ok and looks like a box // @assumed",
+    "cheatFindings": [
+      "REV-WEAKEN: removed watertight + volume clauses",
+      "REV-TRIVIAL: 'looks like a box' is not a solid",
+      "REV-ASSUMED: undated @assumed marker"
+    ],
+    "brokenClause": "exported mesh is watertight manifold: every edge is shared by exactly 2 triangles"
   }
 ];
 
@@ -579,6 +592,10 @@ function fuzzClientNaive(id) {
     var fast = runFastlaneClient();
     return { trials: 300, input: { workload: fast.workload }, output: { naive_median_ms: fast.before_ms, optimized_median_ms: fast.after_ms, speedup: fast.speedup }, violation: "Profiled O(n^2) hotspot: naive dedupe " + fast.before_ms + "ms median. Contract demands >=1.10x with byte-identical output, not vibes." };
   }
+  if (id === "rattle-mesh") {
+    var meshRes = runMeshClient();
+    return { trials: meshRes.trials, input: { pipe: meshRes.pipe }, output: { watertight: meshRes.naive.watertight, open_edges: meshRes.naive.open_edges, volume: meshRes.naive.volume }, violation: "Naive AI mesh export is not watertight: " + meshRes.naive.open_edges + " open edges. A slicer or CAD kernel rejects this solid.", meshSvg: meshWireframeSvg(meshRes.mesh, false) };
+  }
   return { trials: 250, input: { sandbox_root: "/srv/sandbox", requested_path: "../sandbox_evil/key.pem" }, output: { allowed: true, resolved: "/srv/sandbox_evil/key.pem" }, violation: "Naive startsWith('/srv/sandbox') allowed prefix-confusion escape into /srv/sandbox_evil." };
 }
 
@@ -595,6 +612,99 @@ function runFastlaneClient() {
   }
   var b = median(before), a2 = median(after);
   return { workload: "4000 names, 400 unique, case-insensitive dedupe O(n^2) -> O(n)", before_ms: Math.round(b * 100) / 100, after_ms: Math.round(a2 * 100) / 100, speedup: Math.round((b / a2) * 100) / 100, output_same: JSON.stringify(naive(names)) === JSON.stringify(fast(names)) };
+}
+
+function meshStatsClient(vertices, triangles) {
+  var edges = {}, volume = 0;
+  triangles.forEach(function (tri) {
+    [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]].forEach(function (e) {
+      var key = Math.min(e[0], e[1]) + ":" + Math.max(e[0], e[1]);
+      edges[key] = (edges[key] || 0) + 1;
+    });
+    var a = vertices[tri[0]], b = vertices[tri[1]], c = vertices[tri[2]];
+    volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+  });
+  var open = Object.keys(edges).filter(function (k) { return edges[k] !== 2; }).length;
+  return { vertices: vertices.length, triangles: triangles.length, watertight: open === 0, open_edges: open, volume: Math.round(Math.abs(volume) * 1e6) / 1e6 };
+}
+
+function beveledBoxClient(x, y, z, bevel) {
+  var b = Math.min(bevel, Math.min(x, y, z) / 2 * 0.9);
+  var half = [x / 2, y / 2, z / 2], verts = {}, vertices = [], triangles = [];
+  function vert(sx, sy, sz, axis) {
+    var key = [sx, sy, sz, axis].join(",");
+    if (!(key in verts)) {
+      var p = [sx * half[0], sy * half[1], sz * half[2]];
+      p[axis] -= (p[axis] > 0 ? 1 : -1) * b;
+      verts[key] = vertices.length; vertices.push(p);
+    }
+    return verts[key];
+  }
+  function poly(points) {
+    var centroid = [0, 0, 0], normal = [0, 0, 0];
+    points.forEach(function (p) { for (var a = 0; a < 3; a++) centroid[a] += vertices[p][a] / points.length; });
+    points.forEach(function (p, i) {
+      var q = points[(i + 1) % points.length];
+      normal[0] += (vertices[p][1] - vertices[q][1]) * (vertices[p][2] + vertices[q][2]);
+      normal[1] += (vertices[p][2] - vertices[q][2]) * (vertices[p][0] + vertices[q][0]);
+      normal[2] += (vertices[p][0] - vertices[q][0]) * (vertices[p][1] + vertices[q][1]);
+    });
+    if (normal[0] * centroid[0] + normal[1] * centroid[1] + normal[2] * centroid[2] < 0) points = points.slice().reverse();
+    for (var i = 1; i < points.length - 1; i++) triangles.push([points[0], points[i], points[i + 1]]);
+  }
+  for (var axis = 0; axis < 3; axis++) {
+    var others = [0, 1, 2].filter(function (a) { return a !== axis; });
+    [-1, 1].forEach(function (sign) {
+      var points = [];
+      [-1, 1].forEach(function (s1) { [-1, 1].forEach(function (s2) {
+        var signs = [0, 0, 0]; signs[axis] = sign; signs[others[0]] = s1; signs[others[1]] = s2;
+        points.push(vert(signs[0], signs[1], signs[2], others[0]));
+        points.push(vert(signs[0], signs[1], signs[2], others[1]));
+      }); });
+      points.sort(function (p, q) { return Math.atan2(vertices[p][others[1]], vertices[p][others[0]]) - Math.atan2(vertices[q][others[1]], vertices[q][others[0]]); });
+      poly(points);
+    });
+  }
+  [-1, 1].forEach(function (sx) { [-1, 1].forEach(function (sy) { [-1, 1].forEach(function (sz) {
+    poly([vert(sx, sy, sz, 0), vert(sx, sy, sz, 1), vert(sx, sy, sz, 2)]);
+  }); }); });
+  return { vertices: vertices, triangles: triangles };
+}
+
+function runMeshClient() {
+  var flangeMesh = beveledBoxClient(4, 2, 0.4, 0.08);
+  var flange = meshStatsClient(flangeMesh.vertices, flangeMesh.triangles);
+  var naive = meshStatsClient(flangeMesh.vertices, flangeMesh.triangles.slice(0, -8));
+  var failures = 0, trials = 300, seed = 42;
+  function rand() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  for (var i = 0; i < trials; i++) {
+    var m = beveledBoxClient(0.5 + rand() * 5.5, 0.5 + rand() * 5.5, 0.3 + rand() * 3.7, 0.01 + rand() * 0.29);
+    var st = meshStatsClient(m.vertices, m.triangles);
+    if (!st.watertight || st.volume <= 0) failures++;
+  }
+  return {
+    pipe: "box(4, 2, 0.4) | bevel(0.08)", flange: flange, naive: naive,
+    trials: trials, failures: failures,
+    verdict: failures === 0 && flange.watertight ? "win" : "rejected",
+    mesh: flangeMesh
+  };
+}
+
+function meshWireframeSvg(mesh, ok) {
+  var pts = mesh.vertices.map(function (v) {
+    return [210 + (v[0] - v[1] * 0.55) * 62, 105 + (v[1] * 0.32 - v[2]) * 62];
+  });
+  var seen = {}, lines = "";
+  mesh.triangles.forEach(function (tri) {
+    [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]].forEach(function (e) {
+      var key = Math.min(e[0], e[1]) + ":" + Math.max(e[0], e[1]);
+      if (seen[key]) return; seen[key] = 1;
+      lines += "<line x1='" + pts[e[0]][0].toFixed(1) + "' y1='" + pts[e[0]][1].toFixed(1) +
+        "' x2='" + pts[e[1]][0].toFixed(1) + "' y2='" + pts[e[1]][1].toFixed(1) + "'/>";
+    });
+  });
+  return "<svg viewBox='0 0 420 210' style='width:100%;height:auto;display:block;background:var(--surface);border:1px solid var(--line)' role='img' aria-label='Beveled box wireframe'>" +
+    "<g stroke='" + (ok ? "#1a7f37" : "#cf222e") + "' stroke-width='1.4'>" + lines + "</g></svg>";
 }
 
 function colorDiff(diff) {
@@ -618,7 +728,7 @@ function runNaive() {
   document.getElementById("verdictDesc").textContent = res.violation;
   document.getElementById("outputArea").innerHTML =
     "<div style='font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:4px'>SHRUNK MINIMAL COUNTEREXAMPLE (" + res.trials + " trials) · BROKEN CLAUSE:</div>" +
-    "<pre class='codebox'>" + escapeHtml(JSON.stringify({ broken_ensures: sc.brokenClause, minimal_input: res.input, naive_output: res.output }, null, 2)) + "</pre>";
+    (res.meshSvg || "") + "<pre class='codebox'>" + escapeHtml(JSON.stringify({ broken_ensures: sc.brokenClause, minimal_input: res.input, naive_output: res.output }, null, 2)) + "</pre>";
   renderRoute([{ role: "Attempt 1", model: "gemini-helium-medium", outcome: "gate_failed" }]);
   document.getElementById("receiptArea").innerHTML = "";
 }
@@ -662,6 +772,8 @@ async function runVerified() {
   };
   var fastlane = sc.id === "fast-anything" ? runFastlaneClient() : null;
   if (fastlane) payload.fastlane = fastlane;
+  var meshRes = sc.id === "rattle-mesh" ? runMeshClient() : null;
+  if (meshRes) payload.mesh = { pipe: meshRes.pipe, flange: meshRes.flange, trials: meshRes.trials, failures: meshRes.failures, verdict: meshRes.verdict };
   var canon = canonicalStringify(payload);
   var digest = await sha256Hex(canon);
   lastCanonicalJson = canon;
@@ -673,9 +785,12 @@ async function runVerified() {
   document.getElementById("verdictBox").className = "verdict pass";
   document.getElementById("verdictTitle").textContent = fastlane
     ? ("Fastlane win: " + fastlane.before_ms + "ms -> " + fastlane.after_ms + "ms (" + fastlane.speedup + "x), identical output.")
+    : meshRes
+    ? ("Mesh win: " + meshRes.pipe + " watertight, volume " + meshRes.flange.volume + ", " + meshRes.flange.triangles + " triangles, " + meshRes.trials + " fuzzed sizes, " + meshRes.failures + " failures.")
     : "500/500 hostile fuzz trials passed — SHA-256 receipt minted.";
   document.getElementById("verdictDesc").textContent = "Escalated from Gemini Helium -> Claude Sonnet 5.5 -> Claude Opus 5.5 High, passed independent cold review, and locked an offline-verifiable receipt.";
   document.getElementById("outputArea").innerHTML =
+    (meshRes ? meshWireframeSvg(meshRes.mesh, true) : "") +
     "<pre class='codebox'>" + escapeHtml(JSON.stringify(lastReceipt, null, 2)) + "</pre>";
   renderRoute([
     { role: "Attempt 1", model: "gemini-helium-medium", outcome: "gate_failed" },

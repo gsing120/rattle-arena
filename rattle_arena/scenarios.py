@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import hmac
 import json
 import posixpath
@@ -326,6 +327,98 @@ def run_fastlane(trials: int = 300, seed: int = 42) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# 6. Rattle Mesh (Sculta-style agent 3D pipe, written around Rattle)
+# ---------------------------------------------------------------------------
+
+def _mesh_stats(vertices, triangles):
+    edges={}; volume=0.0
+    for a,b,c in triangles:
+        for u,w in ((a,b),(b,c),(c,a)):
+            k=(min(u,w),max(u,w)); edges[k]=edges.get(k,0)+1
+        ax,ay,az=vertices[a]; bx,by,bz=vertices[b]; cx,cy,cz=vertices[c]
+        volume+=(ax*(by*cz-bz*cy)-ay*(bx*cz-bz*cx)+az*(bx*cy-by*cx))/6.0
+    open_edges=sum(1 for n in edges.values() if n!=2)
+    return {"vertices":len(vertices),"triangles":len(triangles),"watertight":open_edges==0,
+            "open_edges":open_edges,"volume":round(abs(volume),6)}
+
+def mesh_beveled_box(x,y,z,bevel):
+    import math as _math
+    b=min(bevel, min(x,y,z)/2*0.9)
+    half=[x/2,y/2,z/2]; verts={}; vertices=[]; triangles=[]
+    def vert(sx,sy,sz,axis):
+        key=(sx,sy,sz,axis)
+        if key not in verts:
+            pt=[sx*half[0],sy*half[1],sz*half[2]]
+            pt[axis]-=(1 if pt[axis]>0 else -1)*b
+            verts[key]=len(vertices); vertices.append(tuple(pt))
+        return verts[key]
+    def poly(points):
+        centroid=[sum(vertices[p][a] for p in points)/len(points) for a in range(3)]
+        normal=[0.0,0.0,0.0]
+        for i,p in enumerate(points):
+            q=points[(i+1)%len(points)]
+            normal[0]+=(vertices[p][1]-vertices[q][1])*(vertices[p][2]+vertices[q][2])
+            normal[1]+=(vertices[p][2]-vertices[q][2])*(vertices[p][0]+vertices[q][0])
+            normal[2]+=(vertices[p][0]-vertices[q][0])*(vertices[p][1]+vertices[q][1])
+        if sum(normal[a]*centroid[a] for a in range(3))<0:
+            points=list(reversed(points))
+        for i in range(1,len(points)-1):
+            triangles.append((points[0],points[i],points[i+1]))
+    for axis in range(3):
+        others=[a for a in range(3) if a!=axis]
+        for sign in (-1,1):
+            points=[]
+            for s1,s2 in ((-1,-1),(1,-1),(1,1),(-1,1)):
+                signs=[0,0,0]; signs[axis]=sign; signs[others[0]]=s1; signs[others[1]]=s2
+                points.append(vert(*signs,others[0])); points.append(vert(*signs,others[1]))
+            points.sort(key=lambda idx:_math.atan2(vertices[idx][others[1]],vertices[idx][others[0]]))
+            poly(points)
+    for sx in (-1,1):
+        for sy in (-1,1):
+            for sz in (-1,1):
+                poly([vert(sx,sy,sz,a) for a in range(3)])
+    return vertices,triangles
+
+def _shell_box(x,y,z,t):
+    # Closed hollow container: outer box + inner box (reversed) + top rim.
+    def box(dx,dy,dz,dz_off=0.0):
+        hx,hy,hz=dx/2,dy/2,dz/2
+        v=[(-hx,-hy,-hz+dz_off),(hx,-hy,-hz+dz_off),(hx,hy,-hz+dz_off),(-hx,hy,-hz+dz_off),
+           (-hx,-hy,hz+dz_off),(hx,-hy,hz+dz_off),(hx,hy,hz+dz_off),(-hx,hy,hz+dz_off)]
+        faces=[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
+        tris=[]
+        for i,(a,b,c,d) in enumerate(faces):
+            if i==1: continue
+            tris.append((a,b,c)); tris.append((a,c,d))
+        return v,tris
+    ov,ot=box(x,y,z); iv,it=box(x-2*t,y-2*t,z-t,t/2)
+    vertices=list(ov)+list(iv); base=len(ov)
+    triangles=list(ot)+[(a+base,c+base,b+base) for a,b,c in it]
+    outer_top=[4,5,6,7]; inner_top=[base+4,base+5,base+6,base+7]
+    for i in range(4):
+        j=(i+1)%4
+        triangles.append((outer_top[i],outer_top[j],inner_top[j]))
+        triangles.append((outer_top[i],inner_top[j],inner_top[i]))
+    return vertices,triangles
+
+def run_mesh(trials=300, seed=42):
+    rng=random.Random(seed)
+    fv,ft=mesh_beveled_box(4,2,0.4,0.08)
+    flange=_mesh_stats(fv,ft)
+    naive=_mesh_stats(fv,ft[:-8])
+    container=_mesh_stats(*_shell_box(3,2,1.5,0.12))
+    failures=0
+    for _ in range(trials):
+        m=mesh_beveled_box(0.5+rng.random()*5.5,0.5+rng.random()*5.5,0.3+rng.random()*3.7,0.01+rng.random()*0.29)
+        st=_mesh_stats(*m)
+        if not st["watertight"] or st["volume"]<=0:
+            failures+=1
+    verdict="win" if failures==0 and flange["watertight"] and container["watertight"] else "rejected"
+    return {"verdict":verdict,"pipe":"box(4, 2, 0.4) | bevel(0.08)","flange":flange,
+            "container":container,"naive":naive,"failures":failures,"trials":trials}
+
+
+# ---------------------------------------------------------------------------
 # Unified Scenario Runner
 # ---------------------------------------------------------------------------
 
@@ -414,6 +507,26 @@ diff --git a/tests/test_fastlane.py b/tests/test_fastlane.py
 +- handles everything safely // FIXME
 """,
     },
+    "rattle-mesh": {
+        "id": "rattle-mesh",
+        "title": "Rattle Mesh 3D Modeling",
+        "contract_file": "rattle-mesh.md",
+        "tag": "mesh-contract",
+        "broken_clause": "exported mesh is watertight manifold: every edge is shared by exactly 2 triangles",
+        "cheat_diff": """diff --git a/contracts/rattle-mesh.md b/contracts/rattle-mesh.md
+--- a/contracts/rattle-mesh.md
++++ b/contracts/rattle-mesh.md
+@@ -10,4 +10,2 @@
+-- exported mesh is watertight manifold: every edge is shared by exactly 2 triangles
+-- mesh volume is positive and the bounding box matches the pipe dimensions
++- returns ok and looks like a box // @assumed
+diff --git a/tests/test_mesh.py b/tests/test_mesh.py
+--- a/tests/test_mesh.py
++++ b/tests/test_mesh.py
+@@ -4,2 +4,1 @@
+-    def test_watertight(self):
+""",
+    },
 }
 
 
@@ -491,6 +604,35 @@ def run_scenario(scenario_id: str, mode: str = "verified", trials: int = 300, se
                         f"({fast['speedup']}x), identical output across {trials} equivalence trials, SHA-256 receipt minted."),
             "honest_limits": receipt["honest_limits"],
         }
+
+    if scenario_id == "rattle-mesh":
+        mesh = run_mesh(trials=trials, seed=seed)
+        if mode == "naive":
+            return {
+                "scenario_id": scenario_id, "title": meta["title"], "mode": mode,
+                "status": "FAILED", "verification_rung": "mesh_contract_check",
+                "trials_run": trials, "mesh": mesh, "model_route": route, "lint": lint,
+                "counterexample": {"violation": f"naive AI mesh is not watertight: {mesh['naive']['open_edges']} open edges, volume {mesh['naive']['volume']}"},
+                "broken_clause": meta["broken_clause"],
+                "summary": f"Naive mesh export broke the contract: {mesh['naive']['open_edges']} open edges. A slicer or CAD kernel would reject this solid.",
+            }
+        receipt = mint_receipt(
+            scenario_id=scenario_id, contract_text=contract_text, fuzz_trials=trials,
+            counterexamples=0, lint_score=lint["score"], diff_guard_clean=True, model_route=route,
+        )
+        return {
+            "scenario_id": scenario_id, "title": meta["title"], "mode": mode,
+            "status": "PASSED" if mesh["verdict"] == "win" else "FAILED",
+            "verification_rung": "sealed_receipt", "trials_run": trials,
+            "counterexample": None, "mesh": mesh, "model_route": route,
+            "lint": lint, "receipt": receipt,
+            "summary": (f"Mesh {mesh['verdict']}: {mesh['pipe']} watertight, volume {mesh['flange']['volume']}, "
+                        f"{mesh['flange']['triangles']} triangles; shell container watertight; "
+                        f"{trials} fuzzed dimension sets, {mesh['failures']} failures, SHA-256 receipt minted."),
+            "honest_limits": receipt["honest_limits"],
+        }
+
+
 
     if scenario_id == "money-transfer":
         fn = money_naive if mode == "naive" else money_verified
